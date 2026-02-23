@@ -749,15 +749,18 @@ plugins:
       description: ""
       allow_fullscreen: true
       layout:
-        - [k-total-books, k-total-time, k-total-highlights, k-total-vocab]
-        - [k-time-chart, k-time-chart, k-time-chart, k-time-chart]
+        - [k-total-books, k-books-finished, k-books-reading, k-total-time]
+        - [k-time-chart, k-time-chart, k-progress-chart, k-progress-chart]
+        - [k-daily-koreader, k-daily-koreader, k-daily-pages, k-daily-pages]
+        - [k-hourly-heatmap, k-hourly-heatmap, k-hourly-heatmap, k-hourly-heatmap]
+        - [k-session-speed, k-session-speed, k-top-words, k-top-words]
+        - [k-recently-read, k-recently-read, k-currently-reading, k-currently-reading]
         - [k-timeline, k-timeline, k-timeline, k-timeline]
-        - [k-daily-koreader, k-daily-koreader, k-vocab-by-book, k-vocab-by-book]
-        - [k-top-words, k-top-words, k-clippings-timeline, k-clippings-timeline]
+        - [k-vocab-by-book, k-vocab-by-book, k-clippings-timeline, k-clippings-timeline]
         - [k-book-list, k-book-list, k-highlights-list, k-highlights-list]
       charts:
         k-total-books:
-          title: Books Read
+          title: Total Books
           db: KindleReader
           query: >
             select count(*) as count from kindle_books
@@ -776,25 +779,28 @@ plugins:
             field: hours
             suffix: " hours"
 
-        k-total-highlights:
-          title: Highlights & Notes
+        k-books-finished:
+          title: Finished
           db: KindleReader
           query: >
-            select count(*) as count from clippings where clip_type != 'bookmark'
+            select count(*) as count from kindle_books
+            where book_words > 0 and total_words * 100.0 / book_words >= 80
           library: metric
           display:
             field: count
-            suffix: " clips"
+            suffix: " done"
 
-        k-total-vocab:
-          title: Vocabulary Lookups
+        k-books-reading:
+          title: In Progress
           db: KindleReader
           query: >
-            select count(*) as count from vocab_lookups
+            select count(*) as count from kindle_books
+            where book_words > 0 and total_words > 0
+            and total_words * 100.0 / book_words < 80
           library: metric
           display:
             field: count
-            suffix: " words"
+            suffix: " reading"
 
         k-time-chart:
           title: Reading Time by Book
@@ -834,6 +840,81 @@ plugins:
                   param: hover
                   value: 1
                 value: 0.7
+
+        k-progress-chart:
+          title: Reading Progress (est. paperback pages)
+          db: KindleReader
+          query: |
+            select
+              book_name as book,
+              cast(round(total_words / 250.0) as integer) as pages_read,
+              cast(round(book_words / 250.0) as integer) as pages_total,
+              round(total_words * 100.0 / book_words, 1) as pct
+            from kindle_books
+            where total_time > 0 and book_words > 0
+            order by pages_read desc
+          library: vega-lite
+          display:
+            layer:
+              - mark:
+                  type: bar
+                  color: "#e0e0e0"
+                encoding:
+                  y:
+                    field: book
+                    type: nominal
+                    sort:
+                      field: pages_read
+                      order: descending
+                  x:
+                    field: pages_total
+                    type: quantitative
+                    title: Pages
+                  tooltip:
+                    - {field: book, type: nominal, title: Book}
+                    - {field: pages_total, type: quantitative, title: "Total pages"}
+                    - {field: pages_read, type: quantitative, title: "Pages read"}
+                    - {field: pct, type: quantitative, title: "% Read"}
+              - mark:
+                  type: bar
+                  color: "#4c78a8"
+                encoding:
+                  y:
+                    field: book
+                    type: nominal
+                    sort:
+                      field: pages_read
+                      order: descending
+                  x:
+                    field: pages_read
+                    type: quantitative
+                  tooltip:
+                    - {field: book, type: nominal, title: Book}
+                    - {field: pages_total, type: quantitative, title: "Total pages"}
+                    - {field: pages_read, type: quantitative, title: "Pages read"}
+                    - {field: pct, type: quantitative, title: "% Read"}
+              - mark:
+                  type: text
+                  align: left
+                  dx: 3
+                  fontSize: 11
+                  color: "#333"
+                transform:
+                  - calculate: "datum.pct + '%'"
+                    as: label
+                encoding:
+                  y:
+                    field: book
+                    type: nominal
+                    sort:
+                      field: pages_read
+                      order: descending
+                  x:
+                    field: pages_read
+                    type: quantitative
+                  text:
+                    field: label
+                    type: nominal
 
         k-timeline:
           title: Reading Timeline
@@ -894,6 +975,12 @@ plugins:
             order by day
           library: vega-lite
           display:
+            params:
+              - name: bookFilter
+                select:
+                  type: point
+                  fields: [book]
+                bind: legend
             mark:
               type: bar
               tooltip: true
@@ -910,6 +997,192 @@ plugins:
                 field: book
                 type: nominal
                 title: Book
+              opacity:
+                condition:
+                  param: bookFilter
+                  value: 1
+                value: 0.15
+
+        k-daily-pages:
+          title: Daily Pages Read
+          db: KindleReader
+          query: |
+            select
+              date(start_time, 'unixepoch', 'localtime') as day,
+              b.title as book,
+              count(distinct ps.page) as pages
+            from koreader_page_stats ps
+            join koreader_books b on ps.id_book = b.id
+            group by day, b.title
+            order by day
+          library: vega-lite
+          display:
+            params:
+              - name: bookFilter
+                select:
+                  type: point
+                  fields: [book]
+                bind: legend
+            mark:
+              type: bar
+              tooltip: true
+            encoding:
+              x:
+                field: day
+                type: ordinal
+                title: null
+              y:
+                field: pages
+                type: quantitative
+                title: Pages
+              color:
+                field: book
+                type: nominal
+                title: Book
+              opacity:
+                condition:
+                  param: bookFilter
+                  value: 1
+                value: 0.15
+
+        k-hourly-heatmap:
+          title: Reading by Hour of Day
+          db: KindleReader
+          query: |
+            select
+              cast(strftime('%H', start_time, 'unixepoch', 'localtime') as integer) as hour,
+              date(start_time, 'unixepoch', 'localtime') as day,
+              round(sum(duration) / 60.0) as minutes
+            from koreader_page_stats
+            group by day, hour
+            order by day, hour
+          library: vega-lite
+          display:
+            mark:
+              type: rect
+              tooltip: true
+            encoding:
+              x:
+                field: day
+                type: ordinal
+                title: null
+              y:
+                field: hour
+                type: ordinal
+                title: Hour
+                sort: "ascending"
+              color:
+                field: minutes
+                type: quantitative
+                title: Minutes
+                scale:
+                  scheme: blues
+
+        k-session-speed:
+          title: Reading Speed (sec per page)
+          db: KindleReader
+          query: |
+            select
+              date(start_time, 'unixepoch', 'localtime') as day,
+              datetime(start_time, 'unixepoch', 'localtime') as ts,
+              b.title as book,
+              round(avg(duration)) as sec_per_page,
+              count(distinct ps.page) as pages
+            from koreader_page_stats ps
+            join koreader_books b on ps.id_book = b.id
+            where duration > 0 and duration < 300
+            group by day, b.title
+            order by day
+          library: vega-lite
+          display:
+            params:
+              - name: bookFilter
+                select:
+                  type: point
+                  fields: [book]
+                bind: legend
+              - name: brush
+                select:
+                  type: interval
+                  encodings: [x]
+            mark:
+              type: point
+              filled: true
+              cursor: pointer
+            encoding:
+              x:
+                field: ts
+                type: temporal
+                title: null
+              y:
+                field: sec_per_page
+                type: quantitative
+                title: Sec / Page
+              color:
+                condition:
+                  param: brush
+                  field: book
+                  type: nominal
+                  title: Book
+                value: lightgray
+              size:
+                field: pages
+                type: quantitative
+                title: Pages
+              opacity:
+                condition:
+                  param: bookFilter
+                  value: 1
+                value: 0.15
+              tooltip:
+                - {field: book, type: nominal, title: Book}
+                - {field: ts, type: temporal, title: Time}
+                - {field: sec_per_page, type: quantitative, title: "Sec/page"}
+                - {field: pages, type: quantitative, title: Pages}
+
+        k-recently-read:
+          title: Recently Read
+          db: KindleReader
+          query: |
+            select
+              book_name as Title,
+              cast(total_time / 3600 as text) || 'h '
+                || cast((total_time % 3600) / 60 as text) || 'm' as "Time Spent",
+              case when book_words > 0
+                then round(total_words * 100.0 / book_words, 1) || '%'
+                else '-'
+              end as Progress,
+              case
+                when book_words > 0 and total_words * 100.0 / book_words >= 80 then 'Finished'
+                when total_words > 0 then 'Reading'
+                else 'Not started'
+              end as Status,
+              last_read as "Last Read"
+            from kindle_books
+            where total_time > 0
+            order by last_read desc
+          library: table
+          display: {}
+
+        k-currently-reading:
+          title: Currently Reading
+          db: KindleReader
+          query: |
+            select
+              book_name as Title,
+              cast(total_time / 3600 as text) || 'h '
+                || cast((total_time % 3600) / 60 as text) || 'm' as "Time Spent",
+              case when book_words > 0
+                then round(total_words * 100.0 / book_words, 1) || '%'
+                else '-'
+              end as Progress,
+              last_read as "Last Read"
+            from kindle_books
+            where book_words > 0 and total_words > 0
+              and total_words * 100.0 / book_words < 80
+            order by last_read desc
+          library: table
+          display: {}
 
         k-vocab-by-book:
           title: Vocabulary Lookups by Book

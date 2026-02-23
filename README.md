@@ -25,6 +25,8 @@ Opens at `http://localhost:8001`.
 
 That table is the only source of per-session reading data (seconds read, pages turned, timestamps). Kobo silently deletes it every sync. The `PreserveAnalyticsEvents` trigger blocks this. It survives reboots but a firmware update may reset it, so just re-run `sync.sh` after updating.
 
+> **Warning:** The trigger modifies your Kobo's database directly. `sync.sh` backs it up automatically before any changes, but if you want to be extra cautious, copy `.kobo/KoboReader.sqlite` yourself first. A firmware update may remove the trigger — just re-run `sync.sh` after updating. See [kobo-db-tools](https://github.com/mfdaves/kobo-db-tools) for more background on this approach.
+
 The device is auto-detected by partition label. To override:
 
 ```bash

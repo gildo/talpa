@@ -1,7 +1,13 @@
-/* Kobo Reading Stats - clean overrides for datasette-dashboards */
+/* Reading Stats - clean overrides for datasette-dashboards */
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
+/* Prevent wide charts (long axis labels) from stretching the grid */
+.dashboard-card {
+  overflow: hidden;
+  min-width: 0;
 }
 
 table {
