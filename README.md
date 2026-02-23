@@ -4,6 +4,10 @@ A personal tool to extract reading data from Kobo and Kindle e-readers and explo
 
 I built this because I wanted to see my reading habits over time (hours per book, daily patterns, vocabulary lookups) without relying on any cloud service. It grabs everything from the devices over USB, dumps it into SQLite, and serves it locally. Nothing fancy.
 
+<img width="1928" height="363" alt="Screenshot From 2026-02-23 17-26-55" src="https://github.com/user-attachments/assets/e1473e32-6074-4e87-bc3b-a8703b226954" />
+<img width="1917" height="935" alt="Screenshot From 2026-02-23 17-27-52" src="https://github.com/user-attachments/assets/95a6682a-809c-4c2e-8a32-49c19f18328e" />
+
+
 ## Usage
 
 ```bash
